@@ -32,6 +32,7 @@ canvas{width:100%;max-height:calc(100vh - 90px);object-fit:contain;touch-action:
 <div class="row" id="mapas"></div>
 <p>Caixas: a vermelha (↑) dá 50% a mais de dano por 8 s. A verde (+) dá 60 de vida, podendo passar até 50% do máximo. A roxa (») dá 50% a mais de velocidade por 8 s.</p>
 <p>Fique na zona central para capturá-la. O primeiro time a chegar a 100% vence.<br>
+Lugar de Natureza: cada time começa com um círculo. Tome o do inimigo sem perder o seu para vencer na hora.<br>
 Computador: WASD move, mouse mira e atira, espaço usa a habilidade.<br>
 Celular: arraste no lado esquerdo para andar e no lado direito para atirar.</p>
 <button id="go">Jogar</button>
@@ -70,7 +71,7 @@ const MAPAS=[
 ['Lugar de Natureza',MATA,3200,2000,[[1600,400,'d'],[1600,1600,'d'],[600,1000,'v'],[2600,1000,'v']],['#4f9d45','#2f6b2a'],[[900,1000],[2300,1000]],[[1520,0,160,300],[1520,500,160,1000],[1520,1700,160,300]]]];
 let RIO=[];
 const agua=(px,py,r=0)=>RIO.some(([a,b,c,d])=>px>a-r&&px<a+c+r&&py>b-r&&py<b+d+r);
-let PT=[];
+let PT=[],morte=60;
 const CAIXAS=[[500,70,'d'],[500,570,'d'],[340,320,'v'],[660,320,'v']];
 let W=MAPAS[0][1],mapa=0,K=[];
 let time=0,sel=1,U,B,F,prog,eu,fim,raf,ult;
@@ -86,7 +87,7 @@ function nasce(u){u.x=u.t?WW-60:60;u.y=HH/2+(u.k-2.5)*80;u.dis=-1;u.rev=0;u.link
 function inicia(){
  U=[];B=[];F=null;W=MAPAS[mapa][1];WW=MAPAS[mapa][2]||1000;HH=MAPAS[mapa][3]||640;
  RIO=MAPAS[mapa][7]||[];livre=[];for(let j=0;j<HH/40;j++)for(let i=0;i<WW/40;i++)livre.push(!parede(i*40+20,j*40+20,15)&&!agua(i*40+20,j*40+20,20));
- PT=(MAPAS[mapa][6]||[[WW/2,HH/2]]).map(([a,b])=>({x:a,y:b,dono:null,quem:null,c:0}));
+ morte=60;PT=(MAPAS[mapa][6]||[[WW/2,HH/2]]).map(([a,b],i,l)=>({x:a,y:b,dono:RIO.length?i:null,quem:null,c:0}));
  const vx=WW>2000?200:120,vy=WW>2000?600:60;
  K=(MAPAS[mapa][4]||CAIXAS).concat([[vx,vy,'s'],[WW-vx,vy,'s']]).map(([a,b,tp])=>({x:a,y:b,tp,t:0}));prog=[0,0];fim=null;
  for(let t=0;t<2;t++)H.forEach((c,k)=>{const u={t,k,c,cd:0,hc:3,a:t?Math.PI:0,lado:Math.random()<.5?1:-1};nasce(u);U.push(u)});
@@ -142,7 +143,8 @@ function bot(u,dt){
  let extra=null;
  if(u.k==4){atira(u);const f=vivos.filter(o=>o.t==u.t&&o.k!=4).sort((a,b)=>a.hp/a.c.hp-b.hp/b.c.hp)[0];if(f)extra={x:f.x,y:f.y};u.arma=alvo&&(!f||f.hp>=f.c.hp)?2:1}
  if(u.k==5){if(u.dis<0)habil(u);const e=perto(vivos.filter(o=>o.t!=u.t));if(e){extra={x:e.x-Math.cos(e.a)*35,y:e.y-Math.sin(e.a)*35};if(dist(u,e)<50){u.a=Math.atan2(e.y-u.y,e.x-u.x);atira(u)}}}
- const meta=cx||extra||{x:PT[u.k%PT.length].x+Math.cos(u.k*1.05)*(u.t?50:-50),y:PT[u.k%PT.length].y+Math.sin(u.k*1.05)*50},v=u.c.v*(u.vel>0?1.5:1)*dt*.85;
+ const pt=PT[RIO.length?(u.k%2?1-u.t:u.t):u.k%PT.length];
+ const meta=cx||extra||{x:pt.x+Math.cos(u.k*1.05)*(u.t?50:-50),y:pt.y+Math.sin(u.k*1.05)*50},v=u.c.v*(u.vel>0?1.5:1)*dt*.85;
  const prox=rota(u,meta);let a=Math.atan2(prox.y-u.y,prox.x-u.x);if(!alvo)u.a=a;
  if(dist(u,meta)<(cx||extra?10:40)){if(!alvo)return;a=u.a+u.lado*Math.PI/2;if(Math.random()<dt)u.lado*=-1}
  if(agua(u.x+Math.cos(a)*25,u.y+Math.sin(a)*25)){u.lado*=-1;return}
@@ -184,9 +186,13 @@ function passo(dt){
   const z=[0,1].map(t=>U.some(u=>u.t==t&&!u.morto&&dist(u,p)<100)),so=z[0]!=z[1]?(z[1]?1:0):null;
   if(PT.length==1){if(so!==null)prog[so]+=3*dt;continue}
   if(so!==null&&so!==p.dono){if(p.quem!==so){p.quem=so;p.c=0}if((p.c+=dt)>=3){p.dono=so;p.c=0}}else if(!z[0]&&!z[1]||so!==null)p.c=0;
-  if(p.dono!==null)prog[p.dono]+=1.2*dt;
+  if(p.dono!==null)prog[p.dono]=Math.min(100,prog[p.dono]+1.2*dt);
  }
- for(const t of [0,1])if(prog[t]>=100&&fim===null){prog[t]=100;fim=t}
+ if(RIO.length){
+  const d=PT[0].dono;
+  if(d===PT[1].dono){prog[d]=100;fim=d}
+  else if(prog[0]>=100&&prog[1]>=100&&(morte-=dt)<=0){morte=0;fim=-1}
+ }else for(const t of [0,1])if(prog[t]>=100&&fim===null){prog[t]=100;fim=t}
  if(F&&(F.t-=dt)<0)F=null;
 }
 function circ(px,py,r,c,cheio=true){x.beginPath();x.arc(px,py,r,0,7);x[cheio?'fillStyle':'strokeStyle']=c;x[cheio?'fill':'stroke']()}
@@ -224,8 +230,9 @@ function desenha(){
  x.font='bold 30px system-ui';[0,1].forEach(t=>{x.fillStyle=COR[t];x.fillText(NOME[t]+' '+Math.floor(prog[t])+'%',t?840:160,40)});
  x.fillStyle=fg;
  if(eu.vel>0&&!eu.morto){x.fillText('Velocidade',500,586);x.strokeStyle='#8b5cf6';x.strokeRect(350,600,300,16);x.fillStyle='#8b5cf6';x.fillRect(350,600,300*eu.vel/8,16);x.fillStyle=fg}
- if(eu.morto)x.fillText('Você volta em '+Math.ceil(eu.morto),500,90);
- if(fim!==null){x.font='900 70px system-ui';x.fillText('Time '+NOME[fim]+' venceu!',500,310);x.font='28px system-ui';x.fillText('Toque em "Voltar ao menu" para jogar de novo',500,360)}
+ if(RIO.length&&prog[0]>=100&&prog[1]>=100&&fim===null){x.fillStyle='#e5484d';x.font='bold 24px system-ui';x.fillText('Ambos estão com 100%. Domine o time inimigo e vencerá.',500,80);x.font='900 40px system-ui';x.fillText(Math.ceil(morte)+' s',500,555);x.font='bold 30px system-ui';x.fillStyle=fg}
+ if(eu.morto)x.fillText('Você volta em '+Math.ceil(eu.morto),500,170);
+ if(fim!==null){x.font='900 70px system-ui';x.fillText(fim<0?'Empate!':'Time '+NOME[fim]+' venceu!',500,310);x.font='28px system-ui';x.fillText('Toque em "Voltar ao menu" para jogar de novo',500,360)}
  $('hab').textContent=eu.k==4?(eu.arma==2?'Arma 2: tiro (tecla 1 ou toque para curar)':eu.perdeu?'Aliado saiu do círculo: solte e segure de novo':'Arma 1: cura (tecla 2 ou toque para trocar)'):eu.k==5?'Disfarce: '+(eu.dis<0?'nenhum':H[eu.dis].n)+' (espaço ou toque)':eu.c.h+(eu.hc>0?' em '+Math.ceil(eu.hc)+' s':' pronta (espaço ou toque)');
 }
 function loop(t){const dt=Math.min(.05,(t-ult)/1000);ult=t;if(fim===null)passo(dt);desenha();raf=requestAnimationFrame(loop)}
