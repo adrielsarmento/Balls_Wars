@@ -15,7 +15,8 @@
 
 # Versão 0.01.5
 
-<img href="Pyro.png">
-- Adião da nova classe Pyro.
+<img src="Pyro.png" alt="Classe pyro">
 
-- Criação de partidas / servers. (finalmente lembro de alguma coisa pô).
+1. Adião da nova classe Pyro.
+
+2. Criação de partidas / servers. (finalmente lembro de alguma coisa pô).
