@@ -15,6 +15,7 @@
 
 # Versão 0.01.5
 
+<img href="Pyro.png">
 - Adião da nova classe Pyro.
 
 - Criação de partidas / servers. (finalmente lembro de alguma coisa pô).
