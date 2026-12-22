@@ -20,6 +20,7 @@ button[aria-pressed=true]{border-color:var(--sel,var(--az))}
 #go{width:100%;text-align:center;font-weight:800;background:var(--fg);color:var(--bg)}
 canvas{width:100%;max-height:calc(100vh - 90px);object-fit:contain;touch-action:none;background:var(--card);border-radius:10px;display:block}
 #hab{margin-top:8px;width:100%;text-align:center}
+#troca{position:fixed;inset:0;margin:auto;width:min(92%,520px);height:fit-content;max-height:90%;overflow:auto;background:var(--bg);border:3px solid var(--fg);border-radius:12px;padding:12px;z-index:5}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -40,6 +41,8 @@ Celular: arraste no lado esquerdo para andar e no lado direito para atirar.</p>
 <section id="jogo" hidden>
 <canvas id="c" width="1000" height="640"></canvas>
 <button id="hab"></button>
+<button id="trocar" style="margin-top:8px;width:100%;text-align:center">Trocar de classe (,)</button>
+<div id="troca" hidden></div>
 <div class="row" style="margin-top:8px"><button id="sair" style="text-align:center">Voltar ao menu</button></div>
 </section>
 </main>
@@ -92,8 +95,16 @@ function inicia(){
  K=(MAPAS[mapa][4]||CAIXAS).concat([[vx,vy,'s'],[WW-vx,vy,'s']]).map(([a,b,tp])=>({x:a,y:b,tp,t:0}));prog=[0,0];fim=null;
  for(let t=0;t<2;t++)H.forEach((c,k)=>{const u={t,k,c,cd:0,hc:3,a:t?Math.PI:0,lado:Math.random()<.5?1:-1};nasce(u);U.push(u)});
  eu=U.find(u=>u.t==time&&u.k==sel);for(const k in keys)delete keys[k];m.on=false;delete toque.a;delete toque.b;
- $('menu').hidden=true;$('jogo').hidden=false;ult=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+ abre(false);$('menu').hidden=true;$('jogo').hidden=false;ult=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
 }
+let escolhendo=false;
+function abre(v){
+ escolhendo=v;$('troca').hidden=!v;for(const k in keys)delete keys[k];m.on=false;delete toque.a;delete toque.b;
+ if(v)$('troca').innerHTML='<p>Escolha a classe. A partida continua e seu personagem fica parado.</p><div class="row">'+H.map((h,i)=>`<button aria-pressed="${i==eu.k}" data-c="${i}"><b>${i+1}. ${h.n}</b>${h.d}</button>`).join('')+'</div>';
+}
+function escolhe(i){if(i!=eu.k){sel=eu.k=i;eu.c=H[i];eu.cd=0;eu.hc=3;nasce(eu);escolhas()}abre(false)}
+$('troca').onclick=e=>{const b=e.target.closest('button');if(b)escolhe(+b.dataset.c)};
+$('trocar').onclick=()=>abre(!escolhendo);
 $('go').onclick=inicia;
 $('sair').onclick=()=>{cancelAnimationFrame(raf);$('jogo').hidden=true;$('menu').hidden=false};
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -155,6 +166,7 @@ function passo(dt){
   u.cd-=dt;u.hc-=dt;u.sh-=dt;u.pw-=dt;u.vel-=dt;u.rev-=dt;u.corte-=dt;u.link=null;
   if(u.morto){u.morto-=dt;if(u.morto<=0)nasce(u);continue}
   if(u!=eu){bot(u,dt);continue}
+  if(escolhendo){u.preso=null;continue}
   let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
   if(toque.a){dx=(toque.a.x-toque.a.x0)/40;dy=(toque.a.y-toque.a.y0)/40}
   const l=Math.max(1,Math.hypot(dx,dy));const vm=u.c.v*(u.vel>0?1.5:1);move(u,dx/l*vm*dt,dy/l*vm*dt);
@@ -241,7 +253,7 @@ cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);const 
 cv.onpointermove=e=>{const p=pos(e);if(e.pointerType=='mouse'){Object.assign(m,p);return}for(const k in toque)if(toque[k].id==e.pointerId)Object.assign(toque[k],p)};
 cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerType=='mouse')m.on=false;for(const k in toque)if(toque[k].id==e.pointerId)delete toque[k]};
 $('hab').onpointerdown=()=>{if(!eu)return;if(eu.k==4)eu.arma=eu.arma==2?1:2;else habil(eu,Math.cos(eu.a),Math.sin(eu.a))};
-onkeydown=e=>{if($('jogo').hidden)return;keys[e.code]=true;if(eu.k==4){if(e.key=='1')eu.arma=1;if(e.key=='2')eu.arma=2}if(e.code=='Space'||e.code.startsWith('Arrow'))e.preventDefault()};
+onkeydown=e=>{if($('jogo').hidden)return;if(e.key==','){abre(!escolhendo);return}if(escolhendo){if(e.key=='Escape')abre(false);if(e.key>='1'&&e.key<='6'&&e.key.length==1)escolhe(e.key-1);return}keys[e.code]=true;if(eu.k==4){if(e.key=='1')eu.arma=1;if(e.key=='2')eu.arma=2}if(e.code=='Space'||e.code.startsWith('Arrow'))e.preventDefault()};
 onkeyup=e=>{keys[e.code]=false};
 onblur=()=>{for(const k in keys)keys[k]=false;m.on=false};
 </script>
