@@ -17,6 +17,6 @@
 
 <img src="Pyro.png" alt="Classe pyro">
 
-1. Adião da nova classe Pyro.
+1. Adição da nova classe Pyro.
 
 2. Criação de partidas / servers. (finalmente lembro de alguma coisa pô).
