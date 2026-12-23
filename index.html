@@ -331,9 +331,17 @@ mostraConta();
 const logado=()=>!!conta?.on;
 const SEM='Registre-se ou entre na sua conta no lobby (canto superior direito).';
 // fora do claude.ai (GitHub etc.), as mensagens passam por um servidor público MQTT
+let conectado=()=>true,fixa=()=>{};
+const FIXOS=new Map();
 function redeMqtt(){
  const cli=mqtt.connect('wss://broker.emqx.io:8084/mqtt'),canais=new Set(),BASE='ballswars-adriele/v1/';
- cli.on('message',(t,msg)=>{for(const c of canais)c.recebe(t,String(msg))});
+ conectado=()=>cli.connected;
+ const F=BASE+'fixos/';cli.subscribe(F+'+');
+ fixa=(id,v)=>{v?FIXOS.set(id,{...v,q:0}):FIXOS.delete(id);cli.publish(F+id,v?JSON.stringify({...v,q:0}):'',{retain:true,qos:1});lista()};
+ cli.on('connect',()=>{for(const v of lerSalvos())fixa(v.id,v)});
+ for(const ev of['connect','close'])cli.on(ev,()=>lista());
+ cli.on('message',(t,msg)=>{if(t.startsWith(F)){const id=t.slice(F.length),txt=String(msg);
+   try{const v=txt&&txt.length<600?JSON.parse(txt):null;if(v&&v.id===id)FIXOS.set(id,v);else FIXOS.delete(id)}catch(e){}return lista()}for(const c of canais)c.recebe(t,String(msg))});
  function canal(nome){
   const id=Math.random().toString(36).slice(2,12),pre=BASE+nome+'/',outros={},meu={};let cb=null,sujo=true,ult=0;
   const lista=()=>[{peer:id,sameTab:true,presence:meu},...Object.entries(outros).map(([peer,o])=>({peer,sameTab:false,presence:o.p}))];
@@ -343,7 +351,7 @@ function redeMqtt(){
    if(saiu)avisa();
    if(cli.connected&&(sujo||a-ult>1500)){sujo=false;ult=a;cli.publish(pre+id,JSON.stringify(meu))}},60);
   const c={peers:lista,onPeers(f){cb=f;avisa()},
-   presence(o){for(const k in o){if(o[k]===null)delete meu[k];else meu[k]=o[k]}sujo=true},
+   presence(o){for(const k in o){if(o[k]===null)delete meu[k];else meu[k]=o[k]}sujo=true;if(o.msg)avisa()},
    leave(){clearInterval(relogio);canais.delete(c);cli.publish(pre+id,'');cli.unsubscribe(pre+'+')},
    recebe(t,txt){if(!t.startsWith(pre))return;const k=t.slice(pre.length);if(k==id||txt.length>8000)return;
     if(!txt)delete outros[k];else{try{const v=JSON.parse(txt);if(!v||typeof v!='object')return;outros[k]={p:v,t:Date.now()}}catch(e){return}}
@@ -365,11 +373,12 @@ $('temS').onchange=()=>$('boxSenha').hidden=!$('temS').value;
 function lista(){
  salvos();
  if(!room)return;const l=$('lista');l.textContent='';
- for(const p of room.peers()){const v=p.presence.srv;if(!v||p.sameTab)continue;
+ const todas=new Map(FIXOS);for(const p of room.peers()){const v=p.presence.srv;if(v&&!p.sameTab)todas.set(v.id,v)}
+ for(const v of todas.values()){
   const b=document.createElement('button');b.style.width='100%';
-  b.textContent=(v.h?'🔒 ':'')+limpa(v.n,24)+' · '+num(v.q,1,14)+'/'+num(v.max,2,14)+' · '+MAPAS[num(v.mapa,0,MAPAS.length-1)|0][0];
+  b.textContent=(v.h?'🔒 ':'')+limpa(v.n,24)+' · '+num(v.q,0,14)+'/'+num(v.max,2,14)+' · '+MAPAS[num(v.mapa,0,MAPAS.length-1)|0][0];
   b.onclick=()=>entrar(v);l.appendChild(b)}
- $('aviso').textContent=l.childElementCount?'Toque em uma partida para entrar.':'Nenhuma partida aberta. Crie a primeira.';
+ $('aviso').textContent=!conectado()?'Sem conexão com o servidor online. Tentando conectar…':l.childElementCount?'Toque em uma partida para entrar.':'Conectado. Nenhuma partida aberta.';
 }
 $('criar').onclick=async()=>{
  const n=limpa($('nomeS').value.trim(),24),s=$('temS').value?$('senhaS').value:'';
@@ -384,35 +393,53 @@ function salvos(){
  const d=$('salvos'),l=lerSalvos();d.textContent=l.length?'Minhas partidas salvas (toque para abrir de novo)':'';
  for(const v of l){const linha=document.createElement('div');linha.className='row';
   const a=document.createElement('button');a.textContent=(v.h?'🔒 ':'')+limpa(v.n,24)+' · '+v.max+' jogadores · '+(MAPAS[v.mapa]||MAPAS[0])[0];a.onclick=()=>abrir({...v});
-  const x=document.createElement('button');x.textContent='Apagar';x.style.flex='0';x.onclick=()=>{gravar(lerSalvos().filter(o=>o.id!=v.id));salvos()};
+  const x=document.createElement('button');x.textContent='Apagar';x.style.flex='0';x.onclick=()=>{fixa(v.id,null);gravar(lerSalvos().filter(o=>o.id!=v.id));salvos()};
   linha.append(a,x);d.appendChild(linha)}
 }
 async function abrir(v){
  if(!logado()){$('aviso').textContent=SEM;return}
- if(!room){$('aviso').textContent='Sem conexão com o modo online. Verifique a internet e recarregue.';return}
- const id=v.id;v.q=1;mapa=MAPAS[v.mapa]?v.mapa:0;gravar([v,...lerSalvos().filter(o=>o.id!=id)].slice(0,8));
- const sala=await room.join('s-'+id);
- inicia();eu.n=nick();U=[eu];net={host:true,sala,v,t:0,vistos:{},log:[]};
- sala.onPeers(c=>{chegou(c.peers);
-  const vivos=c.peers.filter(p=>!p.sameTab&&p.presence.j&&p.presence.j.h===v.h);
-  U=U.filter(u=>u==eu||vivos.some(p=>p.peer==u.hum));
-  for(const p of vivos){const j=p.presence.j,k=num(j.k,0,H.length-1)|0;let u=U.find(o=>o.hum==p.peer);
-   if(!u){if(U.length>=v.max)continue;u={t:j.t==1?1:0,k,c:H[k],cd:0,hc:3,a:0,lado:1,hum:p.peer};nasce(u);U.push(u)}
-   else if(u.k!=k)classe(u,k);
-   u.n=limpa(j.n,16);u.i=p.presence.i}
-  if(v.q!=U.length){v.q=U.length;room.presence({srv:{...v}})}});
- room.presence({srv:{...v}});abreOnline();
-};
+ if(!room){$('aviso').textContent='Sem conexão com o modo online.';return}
+ v={...v,q:0,mapa:MAPAS[v.mapa]?v.mapa:0};
+ gravar([v,...lerSalvos().filter(o=>o.id!=v.id)].slice(0,8));fixa(v.id,v);
+ await conectar(v,v.h);
+}
 async function entrar(v){
  if(!logado()){$('aviso').textContent=SEM;return}
  const id=limpa(v.id,8);let h='';
  if(v.h){const s=prompt_(v);if(s===null)return;h=await hash(id+s);if(h!==v.h){$('aviso').textContent='Senha incorreta.';return}}
- if(num(v.q,1,14)>=num(v.max,2,14)){$('aviso').textContent='Servidor cheio.';return}
- const sala=await room.join('s-'+id);
- mapa=num(v.mapa,0,MAPAS.length-1)|0;inicia();eu.n=nick();U=[eu];net={host:false,sala,st:null,t:0,sp:0,desde:performance.now(),vistos:{},log:[]};
- sala.onPeers(c=>{chegou(c.peers);const d=c.peers.find(p=>p.presence.st);net&&(net.st=d?d.presence.st:null)});
- sala.presence({j:{n:eu.n,t:time,k:sel,h}});abreOnline();
+ if(num(v.q,0,14)>=num(v.max,2,14)){$('aviso').textContent='Servidor cheio.';return}
+ await conectar(v,h);
 }
+// todos entram como visitantes; se ninguém estiver calculando a partida, um deles assume
+async function conectar(v,h){
+ const sala=await room.join('s-'+limpa(v.id,8));
+ mapa=num(v.mapa,0,MAPAS.length-1)|0;inicia();eu.n=nick();U=[eu];
+ net={host:false,sala,v:{...v,max:num(v.max,2,14)},st:null,t:0,sp:0,desde:performance.now(),vistos:{},log:[]};
+ abreOnline();sala.presence({j:{n:eu.n,t:time,k:sel,h},aus:false});
+ sala.onPeers(c=>{if(!net||net.sala!==sala)return;chegou(c.peers);
+  if(net.host)return hostPeers(c.peers);
+  const d=c.peers.find(p=>!p.sameTab&&p.presence.st);net.st=d?d.presence.st:null});
+}
+const meuId=()=>net.sala.peers().find(p=>p.sameTab).peer;
+function assume(){
+ net.host=true;eu.hum=meuId();for(const u of U){u.lado=1;u.cd=u.cd||0;u.hc=u.hc||0}
+ net.sala.presence({i:null});hostPeers(net.sala.peers());
+}
+function larga(){net.host=false;net.st=null;net.t=0;net.desde=performance.now();net.sala.presence({st:null});room.presence({srv:null})}
+function hostPeers(peers){
+ const eid=meuId(),v=net.v;
+ if(peers.some(p=>!p.sameTab&&p.presence.st&&p.peer<eid))return larga();
+ chegou(peers);
+ const vivos=peers.filter(p=>!p.sameTab&&p.presence.j&&p.presence.j.h===v.h);
+ U=U.filter(u=>u==eu||vivos.some(p=>p.peer==u.hum));
+ for(const p of vivos){const j=p.presence.j,k=num(j.k,0,H.length-1)|0;let u=U.find(o=>o.hum==p.peer);
+  if(!u){if(U.length>=v.max)continue;u={t:j.t==1?1:0,k,c:H[k],cd:0,hc:3,a:0,lado:1,hum:p.peer};nasce(u);U.push(u)}
+  else if(u.k!=k)classe(u,k);
+  u.n=limpa(j.n,16);u.i=p.presence.i}
+ if(net.q!=U.length){net.q=U.length;room.presence({srv:{...v,q:U.length}})}
+}
+document.onvisibilitychange=()=>{if(!net)return;net.sala.presence({aus:!!document.hidden});
+ if(document.hidden&&net.host&&net.sala.peers().some(p=>!p.sameTab&&p.presence.j&&!p.presence.aus)){net.q=0;larga()}};
 // campo de senha na própria página (prompt() não funciona aqui)
 function prompt_(v){const s=$('senhaE').value;if(!s){$('aviso').textContent='Digite a senha no campo abaixo e toque na partida de novo.';$('senhaE').hidden=false;return null}return s}
 function abreOnline(){tela('jogo');$('bchat').hidden=false;$('chat').hidden=false;$('msgs').textContent='';$('txt').hidden=true}
@@ -435,7 +462,7 @@ function envia(t){
 }
 function cliente(){
  const agora=performance.now(),s=net.st,eid=net.sala.peers().find(p=>p.sameTab)?.peer;
- if(!s){if(agora-net.desde>6000)volta('A partida foi encerrada.');return}
+ if(!s){if(agora-net.desde>2000){const c=net.sala.peers().filter(p=>p.presence.j&&!p.presence.aus&&p.presence.j.h===(net.v.h||'')).map(p=>p.peer).sort();if(c[0]==eid){net.q=0;assume()}}return}
  net.desde=agora;
  const arma=eu.arma,lista_=s.u.map(a=>{const k=num(a[3],0,H.length-1)|0,u={hum:a[0],n:limpa(a[1],16),t:a[2]==1?1:0,k,c:H[k],x:+a[4],y:+a[5],a:+a[6],hp:+a[7],dis:a[8],fogo:a[9],li:a[10],perdeu:a[11]};CAMPOS.forEach((c,i)=>u[c]=+a[12+i]);return u});
  lista_.forEach(u=>u.link=lista_[u.li]||null);
