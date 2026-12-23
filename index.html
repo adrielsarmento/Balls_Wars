@@ -34,6 +34,12 @@ label{flex:1}
 <main>
 <h1>Balls Wars</h1>
 <section id="menu">
+<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button id="bconta" style="flex:0 0 auto">Registrar</button></div>
+<form id="reg" hidden style="margin-bottom:10px">
+<p id="rinfo"></p>
+<div class="row"><input id="rnome" name="username" autocomplete="username" maxlength="16" placeholder="Nome do jogador"><input id="rpais" maxlength="24" placeholder="País"><input id="rsenha" name="password" type="password" autocomplete="current-password" maxlength="32" placeholder="Senha (mín. 4)"></div>
+<div class="row"><button id="rok" type="submit">Registrar</button><button id="rsair" type="button">Sair da conta</button><button id="rnovo" type="button">Criar outra conta</button></div>
+</form>
 <div class="row" id="times"></div>
 <div class="row" id="herois"></div>
 <div class="row" id="mapas"></div>
@@ -46,7 +52,6 @@ Celular: arraste no lado esquerdo para andar e no lado direito para atirar.</p>
 <div class="row" style="margin-top:8px"><button id="verServ" style="text-align:center"><b>Partidas / Servidores</b></button></div>
 </section>
 <section id="serv" hidden>
-<p>Seu apelido <input id="apelido" maxlength="16" placeholder="Jogador"></p>
 <p id="aviso">Conectando…</p>
 <div id="lista"></div>
 <input id="senhaE" maxlength="12" placeholder="Senha para entrar" hidden>
@@ -71,6 +76,7 @@ Celular: arraste no lado esquerdo para andar e no lado direito para atirar.</p>
 <div class="row" style="margin-top:8px"><button id="sair" style="text-align:center">Voltar ao menu</button></div>
 </section>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
 const H=[
@@ -297,15 +303,64 @@ onkeyup=e=>{keys[e.code]=false};
 let net=null,room=null,temRoom=false;
 const num=(v,a,b)=>Number.isFinite(+v)?Math.max(a,Math.min(b,+v)):a;
 const limpa=(v,n)=>String(v||'').slice(0,n);
-const nick=()=>limpa($('apelido').value.trim()||'Jogador',16);
+const nick=()=>limpa(conta?.nome||'Jogador',16);
+// conta salva só neste navegador: a senha é guardada embaralhada (hash)
+let conta=null,nova=false;
+try{conta=JSON.parse(localStorage.getItem('conta'))}catch(e){}
+function guarda(){try{localStorage.setItem('conta',JSON.stringify(conta))}catch(e){}}
+function mostraConta(msg){
+ const on=!!conta?.on,tem=!!conta&&!nova;
+ $('bconta').textContent=on?limpa(conta.nome,16)+' ('+limpa(conta.pais,24)+')':tem?'Entrar':'Registrar';
+ $('rinfo').textContent=msg||(on?'Você está conectado.':tem?'Digite sua senha para entrar.':'Crie sua conta.');
+ $('rnome').hidden=$('rpais').hidden=tem;$('rsenha').hidden=$('rok').hidden=on&&!nova;
+ $('rok').textContent=tem?'Entrar':'Registrar';$('rsair').hidden=!on||nova;$('rnovo').hidden=!tem;
+}
+$('bconta').onclick=()=>{$('reg').hidden=!$('reg').hidden;mostraConta()};
+$('rsair').onclick=()=>{conta.on=false;guarda();mostraConta()};
+$('rnovo').onclick=()=>{nova=true;mostraConta()};
+$('reg').onsubmit=async e=>{
+ e.preventDefault();const senha=$('rsenha').value;
+ if(conta&&!nova){if(await hash(conta.nome+senha)!==conta.h)return mostraConta('Senha incorreta.');conta.on=true}
+ else{const nome=limpa($('rnome').value.trim(),16),pais=limpa($('rpais').value.trim(),24);
+  if(!nome||!pais||senha.length<4)return mostraConta('Preencha nome, país e uma senha de 4 ou mais caracteres.');
+  conta={nome,pais,h:await hash(nome+senha),on:true};nova=false;
+  try{if(window.PasswordCredential)await navigator.credentials.store(new PasswordCredential({id:nome,password:senha}))}catch(err){}}
+ guarda();$('rsenha').value='';mostraConta();
+};
+mostraConta();
+const logado=()=>!!conta?.on;
+const SEM='Registre-se ou entre na sua conta no lobby (canto superior direito).';
+// fora do claude.ai (GitHub etc.), as mensagens passam por um servidor público MQTT
+function redeMqtt(){
+ const cli=mqtt.connect('wss://broker.emqx.io:8084/mqtt'),canais=new Set(),BASE='ballswars-adriele/v1/';
+ cli.on('message',(t,msg)=>{for(const c of canais)c.recebe(t,String(msg))});
+ function canal(nome){
+  const id=Math.random().toString(36).slice(2,12),pre=BASE+nome+'/',outros={},meu={};let cb=null,sujo=true,ult=0;
+  const lista=()=>[{peer:id,sameTab:true,presence:meu},...Object.entries(outros).map(([peer,o])=>({peer,sameTab:false,presence:o.p}))];
+  const avisa=()=>cb&&cb({peers:lista()});
+  const relogio=setInterval(()=>{const a=Date.now();let saiu=false;
+   for(const k in outros)if(a-outros[k].t>6000){delete outros[k];saiu=true}
+   if(saiu)avisa();
+   if(cli.connected&&(sujo||a-ult>1500)){sujo=false;ult=a;cli.publish(pre+id,JSON.stringify(meu))}},60);
+  const c={peers:lista,onPeers(f){cb=f;avisa()},
+   presence(o){for(const k in o){if(o[k]===null)delete meu[k];else meu[k]=o[k]}sujo=true},
+   leave(){clearInterval(relogio);canais.delete(c);cli.publish(pre+id,'');cli.unsubscribe(pre+'+')},
+   recebe(t,txt){if(!t.startsWith(pre))return;const k=t.slice(pre.length);if(k==id||txt.length>8000)return;
+    if(!txt)delete outros[k];else{try{const v=JSON.parse(txt);if(!v||typeof v!='object')return;outros[k]={p:v,t:Date.now()}}catch(e){return}}
+    avisa()},
+   join:async n=>canal(n)};
+  canais.add(c);cli.subscribe(pre+'+');return c;
+ }
+ return canal('lobby');
+}
 async function hash(t){return[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('')}
 const tela=id=>['menu','serv','jogo'].forEach(i=>$(i).hidden=i!=id);
 $('verServ').onclick=()=>{tela('serv');lista()};
 $('volta').onclick=()=>tela('menu');
 $('novo').onclick=()=>$('form').hidden=!$('form').hidden;
 $('temS').onchange=()=>$('boxSenha').hidden=!$('temS').value;
-(async()=>{room=await window.claude?.use('room');temRoom=!!room;
- if(!room){$('aviso').textContent='O modo online não está disponível nesta visualização. Abra o link do jogo com sua conta.';return}
+(async()=>{room=window.claude?await window.claude.use('room'):window.mqtt?redeMqtt():null;temRoom=!!room;
+ if(!room){$('aviso').textContent='Sem conexão com o modo online. Verifique a internet e recarregue.';return}
  room.onPeers(lista,()=>$('aviso').textContent='Sem conexão com o modo online.')})();
 function lista(){
  salvos();
@@ -318,7 +373,7 @@ function lista(){
 }
 $('criar').onclick=async()=>{
  const n=limpa($('nomeS').value.trim(),24),s=$('temS').value?$('senhaS').value:'';
- if(!room||!n){$('aviso').textContent=room?'Dê um nome ao servidor.':'O modo online só funciona no link do jogo, aberto com sua conta.';return}
+ if(!room||!n){$('aviso').textContent=room?'Dê um nome ao servidor.':'Sem conexão com o modo online. Verifique a internet e recarregue.';return}
  if($('temS').value&&!/^[A-Za-z0-9]{4,12}$/.test(s)){$('aviso').textContent='A senha precisa ter de 4 a 12 letras ou números.';return}
  const id=Math.random().toString(36).slice(2,10),v={id,n,max:Math.round(num($('maxS').value,2,14)),mapa,q:1,h:s?await hash(id+s):''};
  await abrir(v);
@@ -333,7 +388,8 @@ function salvos(){
   linha.append(a,x);d.appendChild(linha)}
 }
 async function abrir(v){
- if(!room){$('aviso').textContent='O modo online só funciona no link do jogo, aberto com sua conta.';return}
+ if(!logado()){$('aviso').textContent=SEM;return}
+ if(!room){$('aviso').textContent='Sem conexão com o modo online. Verifique a internet e recarregue.';return}
  const id=v.id;v.q=1;mapa=MAPAS[v.mapa]?v.mapa:0;gravar([v,...lerSalvos().filter(o=>o.id!=id)].slice(0,8));
  const sala=await room.join('s-'+id);
  inicia();eu.n=nick();U=[eu];net={host:true,sala,v,t:0,vistos:{},log:[]};
@@ -348,6 +404,7 @@ async function abrir(v){
  room.presence({srv:{...v}});abreOnline();
 };
 async function entrar(v){
+ if(!logado()){$('aviso').textContent=SEM;return}
  const id=limpa(v.id,8);let h='';
  if(v.h){const s=prompt_(v);if(s===null)return;h=await hash(id+s);if(h!==v.h){$('aviso').textContent='Senha incorreta.';return}}
  if(num(v.q,1,14)>=num(v.max,2,14)){$('aviso').textContent='Servidor cheio.';return}
