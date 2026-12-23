@@ -468,13 +468,20 @@ function cliente(){
  lista_.forEach(u=>u.link=lista_[u.li]||null);
  const meu=lista_.find(u=>u.hum==eid);
  if(!meu){if(agora-net.t>6000&&net.t)volta('Não foi possível entrar (servidor cheio).');net.t=net.t||agora;return}
- net.t=0;U=lista_;eu=meu;eu.arma=arma||1;
+ net.t=0;const dt=Math.min(.05,(agora-(net.ult||agora))/1000);net.ult=agora;
+ for(const u of lista_){const o=U.find(o=>o.hum===u.hum);if(!o||o.morto>0||u.morto>0||Math.hypot(u.x-o.x,u.y-o.y)>150)continue;
+  const p={x:o.x,y:o.y};let forca=15;
+  if(u.hum===eid&&!escolhendo){let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),iy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+   if(toque.a){ix=(toque.a.x-toque.a.x0)/40;iy=(toque.a.y-toque.a.y0)/40}
+   const l=Math.max(1,Math.hypot(ix,iy)),v=u.c.v*(u.vel>0?1.5:1);move(p,ix/l*v*dt,iy/l*v*dt);forca=ix||iy?2:10}
+  const q=1-Math.exp(-dt*forca);u.x=p.x+(u.x-p.x)*q;u.y=p.y+(u.y-p.y)*q}
+ U=lista_;eu=meu;eu.arma=arma||1;
  fim=s.f;morte=s.m;prog=s.g;s.p.forEach((a,i)=>PT[i]&&([PT[i].dono,PT[i].quem,PT[i].c]=a));s.c.forEach((v,i)=>K[i]&&(K[i].t=v));
  B=s.b.map(a=>({x:a[0],y:a[1],t:a[2]?1:0}));
  let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0),a=Math.atan2(m.y+cam.y-eu.y,m.x+cam.x-eu.x),f=m.on;
  if(toque.a){dx=(toque.a.x-toque.a.x0)/40;dy=(toque.a.y-toque.a.y0)/40}
  if(toque.b){a=Math.atan2(toque.b.y-toque.b.y0,toque.b.x-toque.b.x0);f=true}
- const parado=escolhendo;
+ const parado=escolhendo;if(!parado)eu.a=a;
  net.sala.presence({j:{...(net.sala.peers().find(p=>p.sameTab)?.presence.j),k:sel},i:{x:parado?0:+num(dx,-1,1).toFixed(2),y:parado?0:+num(dy,-1,1).toFixed(2),a:+a.toFixed(2),f:!parado&&f,s:!parado&&(!!keys.Space||agora<net.sp),w:eu.arma}});
 }
 function chegou(peers){
