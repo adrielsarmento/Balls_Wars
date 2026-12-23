@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Azul contra Amarelo</title>
+<title>Balls Wars</title>
 <meta name="claude:search" content="Hero shooter 2D visto de cima, time azul contra time amarelo, sete contra sete com bots, com um mapa de labirinto. O jogador escolhe um herói e disputa a zona central. Funciona no teclado, mouse e toque.">
 <style>
 :root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#e9edf5;--fg:#14203a;--card:#fff;--az:#1f6feb;--am:#f2b705}
@@ -23,14 +23,16 @@ canvas{width:100%;max-height:calc(100vh - 90px);object-fit:contain;touch-action:
 #troca{position:fixed;inset:0;margin:auto;width:min(92%,520px);height:fit-content;max-height:90%;overflow:auto;background:var(--bg);border:3px solid var(--fg);border-radius:12px;padding:12px;z-index:5}
 input,select{font:inherit;padding:8px;border-radius:8px;border:2px solid #7c879f;background:var(--card);color:var(--fg)}
 label{flex:1}
-#msgs{max-height:110px;overflow:auto;overflow-wrap:anywhere}
-#txt{width:100%}
+#chat{position:absolute;left:8px;top:13%;width:min(320px,60%);padding:6px 8px;border-radius:8px;background:#0001;color:#fff;font-size:13px;text-shadow:0 1px 2px #000;pointer-events:none;min-height:32px}
+#chat:has(#msgs div),#chat:has(#txt:not([hidden])){background:#000b}
+#msgs{max-height:110px;overflow:hidden;overflow-wrap:anywhere;display:flex;flex-direction:column;justify-content:flex-end}
+#txt{width:100%;pointer-events:auto}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<h1>Azul contra Amarelo</h1>
+<h1>Balls Wars</h1>
 <section id="menu">
 <div class="row" id="times"></div>
 <div class="row" id="herois"></div>
@@ -56,11 +58,12 @@ Celular: arraste no lado esquerdo para andar e no lado direito para atirar.</p>
 <p>O mapa, o time e a classe são os escolhidos no lobby.</p>
 <button id="criar" style="width:100%;text-align:center"><b>Criar partida</b></button>
 </div>
+<div id="salvos"></div>
 </section>
 <section id="jogo" hidden>
-<div id="chat" hidden><div id="msgs"></div><input id="txt" maxlength="120" placeholder="Mensagem (Enter envia, Esc fecha)" hidden></div>
-<button id="bchat" hidden style="width:100%;text-align:center;margin-bottom:8px">Chat (P)</button>
-<canvas id="c" width="1000" height="640"></canvas>
+<div style="position:relative"><canvas id="c" width="1000" height="640"></canvas>
+<div id="chat" hidden><div id="msgs"></div><input id="txt" maxlength="120" placeholder="Mensagem (Enter envia, Esc fecha)" hidden></div></div>
+<button id="bchat" hidden style="width:100%;text-align:center;margin-top:8px">Chat (P)</button>
 <button id="hab"></button>
 <button id="arma" style="margin-top:8px;width:100%;text-align:center" hidden>Trocar de arma (1 / 2)</button>
 <button id="trocar" style="margin-top:8px;width:100%;text-align:center">Trocar de classe (,)</button>
@@ -125,7 +128,8 @@ function abre(v){
  escolhendo=v;$('troca').hidden=!v;for(const k in keys)delete keys[k];m.on=false;delete toque.a;delete toque.b;
  if(v)$('troca').innerHTML='<p>Escolha a classe. A partida continua e seu personagem fica parado.</p><div class="row">'+H.map((h,i)=>`<button aria-pressed="${i==eu.k}" data-c="${i}"><b>${i+1}. ${h.n}</b>${h.d}</button>`).join('')+'</div>';
 }
-function escolhe(i){if(i!=eu.k){sel=eu.k=i;eu.c=H[i];eu.cd=0;eu.hc=3;nasce(eu);escolhas()}abre(false)}
+function classe(u,i){u.k=i;u.c=H[i];u.cd=0;u.hc=3;if(!(u.morto>0))nasce(u)}
+function escolhe(i){if(i!=eu.k){sel=i;classe(eu,i);escolhas()}abre(false)}
 $('troca').onclick=e=>{const b=e.target.closest('button');if(b)escolhe(+b.dataset.c)};
 $('arma').onclick=()=>{eu.arma=eu.arma==2?1:2};
 cv.oncontextmenu=e=>{e.preventDefault();if(eu.k==6&&!toque.a&&!toque.b&&!escolhendo)habil(eu)};
@@ -304,6 +308,7 @@ $('temS').onchange=()=>$('boxSenha').hidden=!$('temS').value;
  if(!room){$('aviso').textContent='O modo online não está disponível nesta visualização. Abra o link do jogo com sua conta.';return}
  room.onPeers(lista,()=>$('aviso').textContent='Sem conexão com o modo online.')})();
 function lista(){
+ salvos();
  if(!room)return;const l=$('lista');l.textContent='';
  for(const p of room.peers()){const v=p.presence.srv;if(!v||p.sameTab)continue;
   const b=document.createElement('button');b.style.width='100%';
@@ -313,9 +318,23 @@ function lista(){
 }
 $('criar').onclick=async()=>{
  const n=limpa($('nomeS').value.trim(),24),s=$('temS').value?$('senhaS').value:'';
- if(!room||!n){$('aviso').textContent=room?'Dê um nome ao servidor.':'Sem conexão com o modo online.';return}
+ if(!room||!n){$('aviso').textContent=room?'Dê um nome ao servidor.':'O modo online só funciona no link do jogo, aberto com sua conta.';return}
  if($('temS').value&&!/^[A-Za-z0-9]{4,12}$/.test(s)){$('aviso').textContent='A senha precisa ter de 4 a 12 letras ou números.';return}
  const id=Math.random().toString(36).slice(2,10),v={id,n,max:Math.round(num($('maxS').value,2,14)),mapa,q:1,h:s?await hash(id+s):''};
+ await abrir(v);
+};
+function lerSalvos(){try{return JSON.parse(localStorage.getItem('partidas'))||[]}catch(e){return[]}}
+function gravar(l){try{localStorage.setItem('partidas',JSON.stringify(l))}catch(e){}}
+function salvos(){
+ const d=$('salvos'),l=lerSalvos();d.textContent=l.length?'Minhas partidas salvas (toque para abrir de novo)':'';
+ for(const v of l){const linha=document.createElement('div');linha.className='row';
+  const a=document.createElement('button');a.textContent=(v.h?'🔒 ':'')+limpa(v.n,24)+' · '+v.max+' jogadores · '+(MAPAS[v.mapa]||MAPAS[0])[0];a.onclick=()=>abrir({...v});
+  const x=document.createElement('button');x.textContent='Apagar';x.style.flex='0';x.onclick=()=>{gravar(lerSalvos().filter(o=>o.id!=v.id));salvos()};
+  linha.append(a,x);d.appendChild(linha)}
+}
+async function abrir(v){
+ if(!room){$('aviso').textContent='O modo online só funciona no link do jogo, aberto com sua conta.';return}
+ const id=v.id;v.q=1;mapa=MAPAS[v.mapa]?v.mapa:0;gravar([v,...lerSalvos().filter(o=>o.id!=id)].slice(0,8));
  const sala=await room.join('s-'+id);
  inicia();eu.n=nick();U=[eu];net={host:true,sala,v,t:0,vistos:{},log:[]};
  sala.onPeers(c=>{chegou(c.peers);
@@ -323,7 +342,7 @@ $('criar').onclick=async()=>{
   U=U.filter(u=>u==eu||vivos.some(p=>p.peer==u.hum));
   for(const p of vivos){const j=p.presence.j,k=num(j.k,0,H.length-1)|0;let u=U.find(o=>o.hum==p.peer);
    if(!u){if(U.length>=v.max)continue;u={t:j.t==1?1:0,k,c:H[k],cd:0,hc:3,a:0,lado:1,hum:p.peer};nasce(u);U.push(u)}
-   else if(u.k!=k){u.k=k;u.c=H[k];u.cd=0;u.hc=3;nasce(u)}
+   else if(u.k!=k)classe(u,k);
    u.n=limpa(j.n,16);u.i=p.presence.i}
   if(v.q!=U.length){v.q=U.length;room.presence({srv:{...v}})}});
  room.presence({srv:{...v}});abreOnline();
@@ -376,7 +395,7 @@ function cliente(){
 }
 function chegou(peers){
  for(const p of peers){const c=p.presence.msg;if(!c||net.vistos[p.peer]===c.i)continue;net.vistos[p.peer]=c.i;
-  const d=document.createElement('div');d.textContent=limpa(c.n,16)+': '+limpa(c.x,120);$('msgs').appendChild(d);$('msgs').scrollTop=1e6}
+  const d=document.createElement('div');d.textContent=limpa(c.n,16)+': '+limpa(c.x,120);$('msgs').appendChild(d);setTimeout(()=>d.remove(),10000);$('msgs').scrollTop=1e6}
 }
 function abreChat(){$('txt').hidden=false;for(const k in keys)delete keys[k];m.on=false;$('txt').focus()}
 $('bchat').onclick=abreChat;
