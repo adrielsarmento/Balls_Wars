@@ -118,7 +118,7 @@ function escolhas(){
 }
 $('menu').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t)time=+b.dataset.t;if(b.dataset.h)sel=+b.dataset.h;if(b.dataset.m)mapa=+b.dataset.m;escolhas()};
 escolhas();
-function nasce(u){u.x=u.t?WW-60:60;u.y=HH/2+(u.k-3)*80;u.dis=-1;u.rev=0;u.link=null;u.preso=null;u.perdeu=false;u.arma=1;u.corte=0;u.hp=u.c.hp;u.morto=0;u.sh=0;u.pw=0;u.vel=0;u.fogo=0;u.sopro=0}
+function nasce(u){u.x=u.t?WW-60:60;u.y=HH/2+(u.k-3)*80;u.dis=-1;u.rev=0;u.link=null;u.preso=null;u.perdeu=false;u.arma=1;u.corte=0;u.hp=u.c.hp;u.morto=0;u.sh=0;u.pw=0;u.vel=0;u.fogo=0;u.sopro=0;u.tp=((u.tp||0)+1)%1000}
 function inicia(){
  U=[];B=[];F=null;W=MAPAS[mapa][1];WW=MAPAS[mapa][2]||1000;HH=MAPAS[mapa][3]||640;
  RIO=MAPAS[mapa][7]||[];livre=[];for(let j=0;j<HH/40;j++)for(let i=0;i<WW/40;i++)livre.push(!parede(i*40+20,j*40+20,15)&&!agua(i*40+20,j*40+20,20));
@@ -179,9 +179,9 @@ function habil(u,dx,dy){
  if(net&&!net.host&&u==eu){net.sp=performance.now()+200;return}
  if(u.hc>0||u.morto)return;u.hc=u.c.hc;
  if(u.k==5)u.dis=u.dis>=6?-1:u.dis+1;
- if(u.k==6){u.sopro=.2;for(const o of U.filter(o=>noCone(u,o)))for(let i=0;i<16;i++)move(o,Math.cos(u.a)*10,Math.sin(u.a)*10)}
+ if(u.k==6){u.sopro=.2;for(const o of U.filter(o=>noCone(u,o))){for(let i=0;i<16;i++)move(o,Math.cos(u.a)*10,Math.sin(u.a)*10);o.tp++}}
  if(u.k==0)u.sh=3;
- if(u.k==1){if(!dx&&!dy){dx=Math.cos(u.a);dy=Math.sin(u.a)}const l=Math.hypot(dx,dy);for(let i=0;i<16;i++)move(u,dx/l*10,dy/l*10)}
+ if(u.k==1){if(!dx&&!dy){dx=Math.cos(u.a);dy=Math.sin(u.a)}const l=Math.hypot(dx,dy);for(let i=0;i<16;i++)move(u,dx/l*10,dy/l*10);u.tp++}
  if(u.k==2){F={x:u.x,y:u.y,t:.5};U.forEach(o=>{if(o.t==u.t&&!o.morto&&dist(o,u)<170)o.hp=Math.max(o.hp,Math.min(o.c.hp,o.hp+70))})}
  if(u.k==3)for(let i=0;i<14;i++)bala(u,i*Math.PI/7,30,260);
 }
@@ -447,12 +447,13 @@ function sai(){if(!net)return;net.sala.leave();if(net.host)room.presence({srv:nu
 function volta(msg){cancelAnimationFrame(raf);sai();tela('serv');lista();$('aviso').textContent=msg}
 function remoto(u,dt){
  const i=u.i||{};let dx=num(i.x,-1,1)||0,dy=num(i.y,-1,1)||0;if(i.x==0)dx=0;if(i.y==0)dy=0;
- const l=Math.max(1,Math.hypot(dx,dy)),v=u.c.v*(u.vel>0?1.5:1);move(u,dx/l*v*dt,dy/l*v*dt);
+ // a posição vem do computador do próprio jogador; tp muda quando o jogo o desloca (renascer, sopro, disparada)
+ if(i.tp===u.tp&&Number.isFinite(i.px)&&Number.isFinite(i.py)&&Math.hypot(i.px-u.x,i.py-u.y)<300&&!parede(i.px,i.py,14)){u.x=i.px;u.y=i.py;if(agua(u.x,u.y)){u.hp=0;u.morto=4}}
  u.a=num(i.a,-7,7);u.arma=i.w==2?2:1;
  if(i.f)atira(u);else{u.preso=null;u.perdeu=false}
  if(i.s)habil(u,dx,dy);
 }
-const R=Math.round,CAMPOS=['sh','pw','vel','rev','sopro','corte','hc','morto'];
+const R=Math.round,CAMPOS=['sh','pw','vel','rev','sopro','corte','hc','morto','tp'];
 function envia(t){
  if(t-net.t<60)return;net.t=t;
  net.sala.presence({st:{f:fim,m:R(morte),g:prog.map(R),
@@ -469,12 +470,13 @@ function cliente(){
  const meu=lista_.find(u=>u.hum==eid);
  if(!meu){if(agora-net.t>6000&&net.t)volta('Não foi possível entrar (servidor cheio).');net.t=net.t||agora;return}
  net.t=0;const dt=Math.min(.05,(agora-(net.ult||agora))/1000);net.ult=agora;
- for(const u of lista_){const o=U.find(o=>o.hum===u.hum);if(!o||o.morto>0||u.morto>0||Math.hypot(u.x-o.x,u.y-o.y)>150)continue;
-  const p={x:o.x,y:o.y};let forca=15;
-  if(u.hum===eid&&!escolhendo){let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),iy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+ for(const u of lista_){const o=U.find(o=>o.hum===u.hum);if(!o||o.morto>0||u.morto>0)continue;
+  if(u.hum===eid){if(o.tp!==u.tp)continue;
+   let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),iy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
    if(toque.a){ix=(toque.a.x-toque.a.x0)/40;iy=(toque.a.y-toque.a.y0)/40}
-   const l=Math.max(1,Math.hypot(ix,iy)),v=u.c.v*(u.vel>0?1.5:1);move(p,ix/l*v*dt,iy/l*v*dt);forca=ix||iy?2:10}
-  const q=1-Math.exp(-dt*forca);u.x=p.x+(u.x-p.x)*q;u.y=p.y+(u.y-p.y)*q}
+   if(escolhendo)ix=iy=0;
+   const l=Math.max(1,Math.hypot(ix,iy)),v=u.c.v*(u.vel>0?1.5:1),p={x:o.x,y:o.y};move(p,ix/l*v*dt,iy/l*v*dt);u.x=p.x;u.y=p.y}
+  else if(Math.hypot(u.x-o.x,u.y-o.y)<150){const q=1-Math.exp(-dt*15);u.x=o.x+(u.x-o.x)*q;u.y=o.y+(u.y-o.y)*q}}
  U=lista_;eu=meu;eu.arma=arma||1;
  fim=s.f;morte=s.m;prog=s.g;s.p.forEach((a,i)=>PT[i]&&([PT[i].dono,PT[i].quem,PT[i].c]=a));s.c.forEach((v,i)=>K[i]&&(K[i].t=v));
  B=s.b.map(a=>({x:a[0],y:a[1],t:a[2]?1:0}));
@@ -482,7 +484,7 @@ function cliente(){
  if(toque.a){dx=(toque.a.x-toque.a.x0)/40;dy=(toque.a.y-toque.a.y0)/40}
  if(toque.b){a=Math.atan2(toque.b.y-toque.b.y0,toque.b.x-toque.b.x0);f=true}
  const parado=escolhendo;if(!parado)eu.a=a;
- net.sala.presence({j:{...(net.sala.peers().find(p=>p.sameTab)?.presence.j),k:sel},i:{x:parado?0:+num(dx,-1,1).toFixed(2),y:parado?0:+num(dy,-1,1).toFixed(2),a:+a.toFixed(2),f:!parado&&f,s:!parado&&(!!keys.Space||agora<net.sp),w:eu.arma}});
+ net.sala.presence({j:{...(net.sala.peers().find(p=>p.sameTab)?.presence.j),k:sel},i:{px:R(eu.x),py:R(eu.y),tp:eu.tp,x:parado?0:+num(dx,-1,1).toFixed(2),y:parado?0:+num(dy,-1,1).toFixed(2),a:+a.toFixed(2),f:!parado&&f,s:!parado&&(!!keys.Space||agora<net.sp),w:eu.arma}});
 }
 function chegou(peers){
  for(const p of peers){const c=p.presence.msg;if(!c||net.vistos[p.peer]===c.i)continue;net.vistos[p.peer]=c.i;
