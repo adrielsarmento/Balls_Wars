@@ -37,7 +37,7 @@ label{flex:1}
 <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button id="bconta" style="flex:0 0 auto">Registrar</button></div>
 <form id="reg" hidden style="margin-bottom:10px">
 <p id="rinfo"></p>
-<div class="row"><input id="rnome" name="username" autocomplete="username" maxlength="16" placeholder="Nome do jogador"><input id="rpais" maxlength="24" placeholder="País"><input id="rsenha" name="password" type="password" autocomplete="current-password" maxlength="32" placeholder="Senha (mín. 4)"></div>
+<div class="row"><input id="rnome" name="username" autocomplete="username" maxlength="16" placeholder="Nome do jogador"><select id="rpais" aria-label="País"></select><input id="rsenha" name="password" type="password" autocomplete="current-password" maxlength="32" placeholder="Senha (mín. 4)"></div>
 <div class="row"><button id="rok" type="submit">Registrar</button><button id="rsair" type="button">Sair da conta</button><button id="rnovo" type="button">Criar outra conta</button></div>
 </form>
 <div class="row" id="times"></div>
@@ -369,15 +369,38 @@ let net=null,room=null,temRoom=false;
 const num=(v,a,b)=>Number.isFinite(+v)?Math.max(a,Math.min(b,+v)):a;
 const limpa=(v,n)=>String(v||'').slice(0,n);
 const nick=()=>limpa(conta?.nome||'Jogador',16);
+// ---- países e idiomas
+const PAISES='BR PT AO MZ CV GW ST TL AR BO CL CO CR CU DO EC SV GT HN MX NI PA PY PE PR ES UY VE US GB CA AU NZ IE ZA NG KE GH TZ UG IN PK BD LK NP CN JP KR KP TW HK PH VN TH ID MY SG MM KH FR BE CH DE AT IT NL SE NO DK FI IS PL CZ SK HU RO BG GR HR RS SI BA AL MK UA BY RU LT LV EE TR IL SA AE QA KW IQ IR JO LB EG MA DZ TN ET'.split(' ');
+const ES='AR BO CL CO CR CU DO EC SV GT HN MX NI PA PY PE PR ES UY VE'.split(' '),PT_='BR PT AO MZ CV GW ST TL'.split(' ');
+const DIC=[["Caixas: a vermelha (↑) dá 50% a mais de dano por 8 s. A verde (+) dá 60 de vida, podendo passar até 50% do máximo. A roxa (») dá 50% a mais de velocidade por 8 s.","Boxes: red (↑) gives 50% more damage for 8 s. Green (+) gives 60 health, up to 50% over the maximum. Purple (») gives 50% more speed for 8 s.","Cajas: la roja (↑) da 50% más de daño por 8 s. La verde (+) da 60 de vida, hasta 50% sobre el máximo. La morada (») da 50% más de velocidad por 8 s."],["Lugar de Natureza: cada time começa com um círculo. Tome o do inimigo sem perder o seu para vencer na hora.","Nature: each team starts with a circle. Take the enemy's without losing yours to win instantly.","Naturaleza: cada equipo empieza con un círculo. Toma el enemigo sin perder el tuyo para ganar al instante."],["Tecla 1: raio que cura um aliado. Tecla 2: tiro que fere inimigos (20%) e cura aliados (14%).","Key 1: healing beam. Key 2: shot that hurts enemies (20%) and heals allies (14%).","Tecla 1: rayo que cura. Tecla 2: disparo que hiere enemigos (20%) y cura aliados (14%)."],["1: lança-chamas. 2: espingarda. Botão direito sopra o inimigo para trás. Fraco contra Mira.","1: flamethrower. 2: shotgun. Right click blasts enemies back. Weak against Mira.","1: lanzallamas. 2: escopeta. Clic derecho empuja enemigos. Débil contra Mira."],["1: faca. 2: revólver. Espaço disfarça. Botão direito liga e desliga a invisibilidade.","1: knife. 2: revolver. Space disguises. Right click toggles invisibility.","1: cuchillo. 2: revólver. Espacio disfraza. Clic derecho activa la invisibilidad."],["Caixas: M recarrega metade da munição, R acelera os tiros, I dá invisibilidade.","Boxes: M refills half your ammo, R speeds up shots, I gives invisibility.","Cajas: M recarga media munición, R acelera los disparos, I da invisibilidad."],["Fique na zona central para capturá-la. O primeiro time a chegar a 100% vence.","Stand in the central zone to capture it. First team to 100% wins.","Quédate en la zona central para capturarla. Gana el primer equipo en llegar al 100%."],["Celular: arraste no lado esquerdo para andar e no lado direito para atirar.","Phone: drag on the left to move and on the right to shoot.","Móvil: arrastra a la izquierda para moverte y a la derecha para disparar."],["Tanque com escopeta e escudo. Forte contra Mira, fraco contra Seiva.","Shotgun tank with a shield. Strong against Mira, weak against Seiva.","Tanque con escopeta y escudo. Fuerte contra Mira, débil contra Seiva."],["Registre-se ou entre na sua conta no lobby (canto superior direito).","Register or sign in in the lobby (top right).","Regístrate o entra en tu cuenta en el lobby (arriba a la derecha)."],["Computador: WASD move, mouse mira e atira, espaço usa a habilidade.","PC: WASD moves, mouse aims and shoots, space uses the ability.","PC: WASD mueve, el ratón apunta y dispara, espacio usa la habilidad."],["pIff_Cloth: sem círculo. O primeiro time a fazer 100 abates vence.","pIff_Cloth: no circle. First team to 100 kills wins.","pIff_Cloth: sin círculo. Gana el primer equipo con 100 bajas."],["Escolha a classe. A partida continua e seu personagem fica parado.","Choose a class. The match goes on and your character stands still.","Elige la clase. La partida sigue y tu personaje queda quieto."],["Atiradora de elite. Forte contra Faísca, fraca contra Bastião.","Sniper. Strong against Faísca, weak against Bastião.","Francotiradora. Fuerte contra Faísca, débil contra Bastião."],["Rápida, com disparada. Forte contra Seiva, fraca contra Mira.","Fast, with a dash. Strong against Seiva, weak against Mira.","Rápida, con carrera. Fuerte contra Seiva, débil contra Mira."],["Cura aliados. Forte contra Bastião, fraca contra Faísca.","Heals allies. Strong against Bastião, weak against Faísca.","Cura aliados. Fuerte contra Bastião, débil contra Faísca."],["Preencha nome, país e uma senha de 4 ou mais caracteres.","Enter a name, a country and a password of 4+ characters.","Escribe nombre, país y una contraseña de 4 o más caracteres."],["Ambos estão com 100%. Domine o time inimigo e vencerá.","Both are at 100%. Take the enemy circle to win.","Ambos tienen 100%. Domina al enemigo y ganarás."],["O mapa, o time e a classe são os escolhidos no lobby.","Map, team and class are the ones chosen in the lobby.","El mapa, el equipo y la clase son los elegidos en el lobby."],["Sem conexão com o servidor online. Tentando conectar…","No connection to the online server. Retrying…","Sin conexión con el servidor. Reintentando…"],["Minhas partidas salvas (toque para abrir de novo)","My saved matches (tap to reopen)","Mis partidas guardadas (toca para abrir)"],["Toque em \"Voltar ao menu\" para jogar de novo","Tap \"Back to menu\" to play again","Toca \"Volver al menú\" para jugar otra vez"],["Ficar invisível / visível (botão direito)","Invisible / visible (right click)","Invisible / visible (clic derecho)"],["Conectado. Nenhuma partida aberta.","Connected. No open matches.","Conectado. No hay partidas abiertas."],["Toque em uma partida para entrar.","Tap a match to join.","Toca una partida para entrar."],["Mensagem (Enter envia, Esc fecha)","Message (Enter sends, Esc closes)","Mensaje (Enter envía, Esc cierra)"],["Digite sua senha para entrar.","Enter your password to sign in.","Escribe tu contraseña para entrar."],["Nome do servidor (máx. 24)","Server name (max. 24)","Nombre del servidor (máx. 24)"],["Trocar de arma (1 / 2)","Switch weapon (1 / 2)","Cambiar arma (1 / 2)"],["Subir à superfície (K)","Surface (K)","Subir a la superficie (K)"],["Partidas / Servidores","Matches / Servers","Partidas / Servidores"],["Você está conectado.","You are signed in.","Has iniciado sesión."],["Trocar de classe (,)","Change class (,)","Cambiar clase (,)"],["Sem fôlego! Aperte K","Out of breath! Press K","¡Sin aire! Pulsa K"],["Jogadores (máx. 14)","Players (max. 14)","Jugadores (máx. 14)"],["Sem senha (público)","No password (public)","Sin contraseña (pública)"],["Jogar contra bots","Play against bots","Jugar contra bots"],["Criar outra conta","Create another account","Crear otra cuenta"],["Senha para entrar","Password to join","Contraseña para entrar"],["Senha incorreta.","Wrong password.","Contraseña incorrecta."],["Senha da partida","Match password","Contraseña de la partida"],["Crie sua conta.","Create your account.","Crea tu cuenta."],["Servidor cheio.","Server full.","Servidor lleno."],["Voltar ao lobby","Back to lobby","Volver al lobby"],["Nome do jogador","Player name","Nombre del jugador"],["Voltar ao menu","Back to menu","Volver al menú"],["Senha (mín. 4)","Password (min. 4)","Contraseña (mín. 4)"],["Recomeçando em","Restarting in","Reinicia en"],["Sair da conta","Sign out","Cerrar sesión"],["Criar partida","Create match","Crear partida"],["Recarregando…","Reloading…","Recargando…"],["Você volta em","Respawn in","Reapareces en"],["Raio de cura","Healing beam","Rayo de cura"],["Time Amarelo","Yellow Team","Equipo Amarillo"],["Conectando…","Connecting…","Conectando…"],["Mergulhado:","Diving:","Buceando:"],["Velocidade","Speed","Velocidad"],[" jogadores"," players"," jugadores"],["Com senha","With password","Con contraseña"],["Registrar","Register","Registrarse"],["Cartuchos","Magazines","Cargadores"],["Time Azul","Blue Team","Equipo Azul"],["(K sobe)","(K to surface)","(K para subir)"],[" venceu!"," wins!"," gana!"],[" abates"," kills"," bajas"],["Empate!","Draw!","¡Empate!"],["Amarelo","Yellow","Amarillo"],["Entrar","Sign in","Entrar"],["Apagar","Delete","Borrar"],["Ambos","Both","Ambos"],["Balas","Ammo","Balas"],["Fogo:","Fuel:","Fuego:"],["Time ","Team ","Equipo "],["Faca","Knife","Cuchillo"],["Azul","Blue","Azul"]];
+let pais='BR',lingua=0;
+function tr(t){t=String(t);if(!lingua)return t;for(const d of DIC)if(t.includes(d[0]))t=t.split(d[0]).join(d[lingua]);return t}
+const escrever=x.fillText.bind(x);x.fillText=(t,...a)=>escrever(U&&U.some(u=>u.n===t)?t:tr(t),...a);
+// traduz os textos da página sem perder o original; chat e apelidos ficam como estão
+const orig=new WeakMap();
+function traduz(n){
+ if(n.nodeType==3){if(n.parentElement?.closest('#msgs,#rpais'))return;let o=orig.get(n);if(!o||n.data!==o[1])o=[n.data,''];o[1]=tr(o[0]);orig.set(n,o);if(n.data!==o[1])n.data=o[1];return}
+ if(n.nodeType!=1||n.tagName=='SCRIPT'||n.tagName=='STYLE'||n.id=='msgs')return;
+ if(n.placeholder){n.dataset.p=n.dataset.p||n.placeholder;const t=tr(n.dataset.p);if(n.placeholder!==t)n.placeholder=t}
+ n.childNodes.forEach(traduz);
+}
+const nomePais=c=>{try{return new Intl.DisplayNames([['pt-BR','en','es'][lingua]],{type:'region'}).of(c)}catch(e){return c}};
+function idioma(c){
+ pais=PAISES.includes(c)?c:'BR';lingua=PT_.includes(pais)?0:ES.includes(pais)?2:1;
+ try{localStorage.setItem('pais',pais)}catch(e){}
+ $('rpais').innerHTML=PAISES.map(p=>[p,nomePais(p)]).sort((a,b)=>String(a[1]).localeCompare(b[1])).map(([p,n])=>`<option value="${p}">${n}</option>`).join('');$('rpais').value=pais;
+ if(document.documentElement){document.documentElement.lang=['pt-BR','en','es'][lingua];traduz(document.body)}
+}
+if(typeof MutationObserver!='undefined')new MutationObserver(m=>{for(const a of m){if(a.type=='childList')a.addedNodes.forEach(traduz);else traduz(a.target)}}).observe(document.body,{childList:true,characterData:true,subtree:true});
 // conta salva só neste navegador: a senha é guardada embaralhada (hash)
 let conta=null,nova=false;
 try{conta=JSON.parse(localStorage.getItem('conta'))}catch(e){}
 function guarda(){try{localStorage.setItem('conta',JSON.stringify(conta))}catch(e){}}
 function mostraConta(msg){
  const on=!!conta?.on,tem=!!conta&&!nova;
- $('bconta').textContent=on?limpa(conta.nome,16)+' ('+limpa(conta.pais,24)+')':tem?'Entrar':'Registrar';
+ $('bconta').textContent=on?limpa(conta.nome,16)+' ('+nomePais(pais)+')':tem?'Entrar':'Registrar';
  $('rinfo').textContent=msg||(on?'Você está conectado.':tem?'Digite sua senha para entrar.':'Crie sua conta.');
- $('rnome').hidden=$('rpais').hidden=tem;$('rsenha').hidden=$('rok').hidden=on&&!nova;
+ $('rnome').hidden=tem;$('rpais').hidden=tem&&!on;$('rsenha').hidden=$('rok').hidden=on&&!nova;
  $('rok').textContent=tem?'Entrar':'Registrar';$('rsair').hidden=!on||nova;$('rnovo').hidden=!tem;
 }
 $('bconta').onclick=()=>{$('reg').hidden=!$('reg').hidden;mostraConta()};
@@ -386,13 +409,15 @@ $('rnovo').onclick=()=>{nova=true;mostraConta()};
 $('reg').onsubmit=async e=>{
  e.preventDefault();const senha=$('rsenha').value;
  if(conta&&!nova){if(await hash(conta.nome+senha)!==conta.h)return mostraConta('Senha incorreta.');conta.on=true}
- else{const nome=limpa($('rnome').value.trim(),16),pais=limpa($('rpais').value.trim(),24);
+ else{const nome=limpa($('rnome').value.trim(),16),pais=$('rpais').value;
   if(!nome||!pais||senha.length<4)return mostraConta('Preencha nome, país e uma senha de 4 ou mais caracteres.');
   conta={nome,pais,h:await hash(nome+senha),on:true};nova=false;
   try{if(window.PasswordCredential)await navigator.credentials.store(new PasswordCredential({id:nome,password:senha}))}catch(err){}}
  guarda();$('rsenha').value='';mostraConta();
 };
-mostraConta();
+$('rpais').onchange=()=>{const c=$('rpais').value;if(conta?.on&&!nova){conta.pais=c;guarda()}idioma(c);mostraConta()};
+let salvo=conta?.pais;try{salvo=localStorage.getItem('pais')||salvo}catch(e){}
+idioma(salvo);mostraConta();
 const logado=()=>!!conta?.on;
 const SEM='Registre-se ou entre na sua conta no lobby (canto superior direito).';
 // fora do claude.ai (GitHub etc.), as mensagens passam por um servidor público MQTT
